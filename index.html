@@ -45,7 +45,7 @@ td{padding:9px;border-bottom:1px solid #162237;font-size:12px;vertical-align:mid
 tr:hover{background:#0d1929}
 .eqWrap{display:flex;gap:5px;flex-wrap:wrap;max-width:420px}
 .eq{display:inline-block;background:#10243c;border:1px solid #2c4c70;color:#cfe8ff;border-radius:999px;padding:4px 7px;font-size:10px;font-weight:900}
-.sel{min-width:128px;padding:7px 8px;font-size:11px}
+.sel{min-width:132px;padding:7px 8px;font-size:11px}.sel option{background:#0a1422;color:#fff}
 .note{min-width:180px;padding:7px 8px;font-size:11px}
 .badge{display:inline-flex;align-items:center;justify-content:center;border-radius:999px;padding:6px 9px;font-weight:950;font-size:10px;border:1px solid;white-space:nowrap}
 .aprobado{background:#052e1a;color:#86efac;border-color:#16a34a}
@@ -127,7 +127,7 @@ tr:hover{background:#0d1929}
           <thead>
             <tr>
               <th>RUT</th><th>Nombre</th><th>Cargo</th><th>Grupo</th><th>Equipos que opera</th>
-              <th>Estado usuario</th><th>Brecha</th><th>Seguimiento</th><th>Avance seguimiento</th><th>Uso escolta</th><th>Sistema supresión</th><th>Cursos</th><th>Avance</th><th>Observación</th>
+              <th>Estado usuario</th><th>Brecha</th><th>Seguimiento</th><th title="Seleccione 0%, 25%, 50%, 75% o 100%">Avance seguimiento</th><th>Uso escolta</th><th>Sistema supresión</th><th>Cursos</th><th>Avance</th><th>Observación</th>
             </tr>
           </thead>
           <tbody id="tbody"></tbody>
@@ -167,7 +167,18 @@ function loadState(){
   const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
   data = EMBEDDED_DATA.map(r => {
     const s = saved[r.rut] || {};
-    return {...r, ...s, equipos:r.equipos};
+    return {
+      ...r,
+      estadoUsuario: s.estadoUsuario || r.estadoUsuario || "PENDIENTE",
+      brecha: s.brecha || r.brecha || "PENDIENTE",
+      seguimiento: s.seguimiento || r.seguimiento || "PENDIENTE",
+      seguimientoPct: String(s.seguimientoPct ?? r.seguimientoPct ?? "0"),
+      escolta: s.escolta || r.escolta || "PENDIENTE",
+      supresion: s.supresion || r.supresion || "PENDIENTE",
+      cursos: s.cursos || r.cursos || "PENDIENTE",
+      observacion: s.observacion ?? r.observacion ?? "",
+      equipos: r.equipos || []
+    };
   });
 }
 
@@ -220,13 +231,23 @@ function clsFor(v){
 
 function rowSelect(type,rut,val,opts){
   return `<select class="sel" onchange="changeState('${rut}','${type}',this.value)">`+
-    opts.map(o=>`<option ${o===val?"selected":""}>${o}</option>`).join("")+`</select>`;
+    opts.map(o=>{
+      const label = type==="seguimientoPct" ? o+"%" : o;
+      return `<option value="${o}" ${String(o)===String(val)?"selected":""}>${label}</option>`;
+    }).join("")+`</select>`;
 }
 
 function changeState(rut,type,val){
   const r=data.find(x=>x.rut===rut); if(!r)return;
-  r[type]=val; saveOne(r); render();
+  r[type]=val;
+  if(type==="seguimiento"){
+    if(val==="OK") r.seguimientoPct="100";
+    else if(val==="EN PROCESO" && Number(r.seguimientoPct||0)===0) r.seguimientoPct="50";
+    else if(val==="NO OK" || val==="PENDIENTE") r.seguimientoPct="0";
+  }
+  saveOne(r); render();
 }
+
 function changeNote(rut,val){
   const r=data.find(x=>x.rut===rut); if(!r)return;
   r.observacion=val; saveOne(r);
@@ -247,6 +268,10 @@ function render(){
       <td>${rowSelect("estadoUsuario",r.rut,r.estadoUsuario,["PENDIENTE","APROBADO","EN PROCESO","RECHAZADO"])}</td>
       <td>${rowSelect("brecha",r.rut,r.brecha,["PENDIENTE","NO APLICA","ABIERTA","EN PROCESO","CERRADA","APROBADA"])}</td>
       <td>${rowSelect("seguimiento",r.rut,r.seguimiento,["PENDIENTE","OK","EN PROCESO","NO OK"])}</td>
+      <td>${rowSelect("seguimientoPct",r.rut,String(r.seguimientoPct||"0"),["0","25","50","75","100"])}</td>
+      <td>${rowSelect("escolta",r.rut,r.escolta,["PENDIENTE","OK","EN PROCESO","NO OK","NO APLICA"])}</td>
+      <td>${rowSelect("supresion",r.rut,r.supresion,["PENDIENTE","OK","EN PROCESO","NO OK","NO APLICA"])}</td>
+      <td>${rowSelect("cursos",r.rut,r.cursos,["PENDIENTE","OK","EN PROCESO","NO OK","NO APLICA"])}</td>
       <td><span class="badge ${sc>=80?"aprobado":sc>=40?"proceso":"pendiente"}">${sc}%</span></td>
       <td><input class="note" value="${esc(r.observacion)}" placeholder="Comentario breve..." onchange="changeNote('${r.rut}',this.value)"></td>
     </tr>`;

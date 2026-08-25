@@ -39,7 +39,7 @@ input:focus,select:focus{border-color:#38bdf8}
 .tableBox,.sideCard{background:#07101b;border:1px solid var(--line);border-radius:16px;overflow:hidden;box-shadow:0 14px 28px #0003}
 .tableHead{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:13px 15px;background:#101b2d;border-bottom:1px solid var(--line);font-weight:950}
 .tableWrap{overflow:auto;max-height:calc(100vh - 355px);min-height:520px}
-table{border-collapse:collapse;width:100%;min-width:1880px}
+table{border-collapse:collapse;width:100%;min-width:2020px}
 th{position:sticky;top:0;z-index:3;background:#111d31;color:#dbeafe;text-align:left;padding:11px 9px;font-size:11px;text-transform:uppercase;border-bottom:1px solid var(--line);white-space:nowrap}
 td{padding:9px;border-bottom:1px solid #162237;font-size:12px;vertical-align:middle}
 tr:hover{background:#0d1929}
@@ -99,7 +99,7 @@ tr:hover{background:#0d1929}
     <div class="kpi"><div class="label">Rechazados</div><div class="num" id="kRech">0%</div><div class="small" id="kRechN">0 usuarios</div></div>
     <div class="kpi"><div class="label">Brechas cerradas</div><div class="num" id="kBcerr">0%</div><div class="small" id="kBcerrN">0 usuarios</div></div>
     <div class="kpi"><div class="label">Brechas en proceso</div><div class="num" id="kBproc">0%</div><div class="small" id="kBprocN">0 usuarios</div></div>
-    <div class="kpi"><div class="label">Seguimiento OK</div><div class="num" id="kSeg">0%</div><div class="small" id="kSegN">0 usuarios</div></div>
+    <div class="kpi"><div class="label">Avance seguimiento</div><div class="num" id="kSeg">0%</div><div class="small" id="kSegN">promedio</div></div>
     <div class="kpi"><div class="label">Escolta OK</div><div class="num" id="kEsc">0%</div><div class="small" id="kEscN">0 usuarios</div></div>
     <div class="kpi"><div class="label">Supresión OK</div><div class="num" id="kSup">0%</div><div class="small" id="kSupN">0 usuarios</div></div>
     <div class="kpi"><div class="label">Cursos OK</div><div class="num" id="kCur">0%</div><div class="small" id="kCurN">0 usuarios</div></div>
@@ -127,7 +127,7 @@ tr:hover{background:#0d1929}
           <thead>
             <tr>
               <th>RUT</th><th>Nombre</th><th>Cargo</th><th>Grupo</th><th>Equipos que opera</th>
-              <th>Estado usuario</th><th>Brecha</th><th>Seguimiento</th><th>Uso escolta</th><th>Sistema supresión</th><th>Cursos</th><th>Avance</th><th>Observación</th>
+              <th>Estado usuario</th><th>Brecha</th><th>Seguimiento</th><th>Avance seguimiento</th><th>Uso escolta</th><th>Sistema supresión</th><th>Cursos</th><th>Avance</th><th>Observación</th>
             </tr>
           </thead>
           <tbody id="tbody"></tbody>
@@ -139,7 +139,7 @@ tr:hover{background:#0d1929}
       <div class="sideCard">
         <div class="sideTitle">Avance gerencial</div>
         <div id="progressBars"></div>
-        <div class="footerNote">El avance global pondera 30% aprobación, 25% brecha, 15% seguimiento, 10% uso de escolta, 10% sistema de supresión y 10% cursos.</div>
+        <div class="footerNote">El avance global pondera 30% aprobación, 25% brecha, 15% avance de seguimiento, 10% uso de escolta, 10% sistema de supresión y 10% cursos. El seguimiento se selecciona en 0%, 25%, 50%, 75% o 100%.</div>
       </div>
       <div class="sideCard">
         <div class="sideTitle">Pendientes prioritarios</div>
@@ -174,7 +174,7 @@ function loadState(){
 function saveOne(r){
   const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
   saved[r.rut] = {
-    estadoUsuario:r.estadoUsuario, brecha:r.brecha, seguimiento:r.seguimiento, escolta:r.escolta, supresion:r.supresion, cursos:r.cursos, observacion:r.observacion
+    estadoUsuario:r.estadoUsuario, brecha:r.brecha, seguimiento:r.seguimiento, seguimientoPct:r.seguimientoPct, escolta:r.escolta, supresion:r.supresion, cursos:r.cursos, observacion:r.observacion
   };
   localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
 }
@@ -182,7 +182,7 @@ function saveOne(r){
 function scoreRow(r){
   const u = r.estadoUsuario==="APROBADO"?100:r.estadoUsuario==="EN PROCESO"?50:r.estadoUsuario==="RECHAZADO"?0:0;
   const b = ["CERRADA","APROBADA","NO APLICA"].includes(r.brecha)?100:r.brecha==="EN PROCESO"?50:0;
-  const s = r.seguimiento==="OK"?100:r.seguimiento==="EN PROCESO"?50:0;
+  const s = Math.max(0, Math.min(100, Number(r.seguimientoPct||0)));
   return Math.round(u*.40+b*.35+s*.25);
 }
 
@@ -259,6 +259,7 @@ function render(){
   const nBC=rows.filter(r=>["CERRADA","APROBADA"].includes(r.brecha)).length;
   const nBP=rows.filter(r=>r.brecha==="EN PROCESO").length;
   const nS=rows.filter(r=>r.seguimiento==="OK").length;
+  const avgSeg=total?Math.round(rows.reduce((a,r)=>a+Number(r.seguimientoPct||0),0)/total):0;
   const nE=rows.filter(r=>["OK","NO APLICA"].includes(r.escolta)).length;
   const nSup=rows.filter(r=>["OK","NO APLICA"].includes(r.supresion)).length;
   const nCur=rows.filter(r=>["OK","NO APLICA"].includes(r.cursos)).length;
@@ -270,7 +271,7 @@ function render(){
   $("kRech").textContent=pct(nR,total)+"%"; $("kRechN").textContent=nR+" usuarios";
   $("kBcerr").textContent=pct(nBC,total)+"%"; $("kBcerrN").textContent=nBC+" usuarios";
   $("kBproc").textContent=pct(nBP,total)+"%"; $("kBprocN").textContent=nBP+" usuarios";
-  $("kSeg").textContent=pct(nS,total)+"%"; $("kSegN").textContent=nS+" usuarios";
+  $("kSeg").textContent=avgSeg+"%"; $("kSegN").textContent=nS+" OK · "+total+" total";
   $("kEsc").textContent=pct(nE,total)+"%"; $("kEscN").textContent=nE+" usuarios";
   $("kSup").textContent=pct(nSup,total)+"%"; $("kSupN").textContent=nSup+" usuarios";
   $("kCur").textContent=pct(nCur,total)+"%"; $("kCurN").textContent=nCur+" usuarios";
@@ -279,7 +280,7 @@ function render(){
   const bars=[
     ["Usuarios aprobados",pct(nA,total)],
     ["Brechas cerradas",pct(nBC,total)],
-    ["Seguimiento OK",pct(nS,total)],
+    ["Avance seguimiento",avgSeg],
     ["Uso escolta OK",pct(nE,total)],
     ["Supresión OK",pct(nSup,total)],
     ["Cursos OK",pct(nCur,total)],
@@ -310,8 +311,8 @@ function resetTracking(){
 
 function exportCSV(){
   const rows=getFiltered();
-  const hdr=["RUT","NOMBRE","CARGO","GRUPO","EQUIPOS","ESTADO USUARIO","BRECHA","SEGUIMIENTO","USO ESCOLTA","SISTEMA SUPRESION","CURSOS","AVANCE","OBSERVACION"];
-  const lines=[hdr, ...rows.map(r=>[r.rut,r.nombre,r.cargo,r.grupo,r.equipos.join(" | "),r.estadoUsuario,r.brecha,r.seguimiento,r.escolta,r.supresion,r.cursos,scoreRow(r)+"%",r.observacion])];
+  const hdr=["RUT","NOMBRE","CARGO","GRUPO","EQUIPOS","ESTADO USUARIO","BRECHA","SEGUIMIENTO","AVANCE SEGUIMIENTO","USO ESCOLTA","SISTEMA SUPRESION","CURSOS","AVANCE GLOBAL","OBSERVACION"];
+  const lines=[hdr, ...rows.map(r=>[r.rut,r.nombre,r.cargo,r.grupo,r.equipos.join(" | "),r.estadoUsuario,r.brecha,r.seguimiento,(r.seguimientoPct||"0")+"%",r.escolta,r.supresion,r.cursos,scoreRow(r)+"%",r.observacion])];
   const csv=lines.map(a=>a.map(v=>`"${String(v??"").replace(/"/g,'""')}"`).join(";")).join("\n");
   const blob=new Blob(["\ufeff"+csv],{type:"text/csv;charset=utf-8"});
   const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download="XTREME_Brechas_Seguimiento.csv"; a.click(); URL.revokeObjectURL(a.href);
@@ -369,6 +370,7 @@ function importMatrix(matrix,fileName){
       estadoUsuario:prev.estadoUsuario||"PENDIENTE",
       brecha:prev.brecha||"PENDIENTE",
       seguimiento:prev.seguimiento||"PENDIENTE",
+      seguimientoPct:prev.seguimientoPct||"0",
       escolta:prev.escolta||"PENDIENTE",
       supresion:prev.supresion||"PENDIENTE",
       cursos:prev.cursos||"PENDIENTE",

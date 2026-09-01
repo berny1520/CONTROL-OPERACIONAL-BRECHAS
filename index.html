@@ -67,6 +67,8 @@ tr:hover{background:#0d1929}
 @media(max-width:1050px){.layout{grid-template-columns:1fr}.tableWrap{max-height:none}}
 @media(max-width:720px){.top{flex-direction:column;align-items:flex-start}.actions{justify-content:flex-start}.kpis{grid-template-columns:repeat(2,1fr)}.filters{grid-template-columns:1fr 1fr}main{padding:12px}.logo{width:160px}h1{font-size:21px}}
 @media print{header{position:static}.actions,.filters,.statusLine{display:none}body{background:white;color:black}.layout{grid-template-columns:1fr}.side{display:none}.tableBox{box-shadow:none;border:1px solid #bbb}.tableWrap{max-height:none;overflow:visible}table{min-width:0;font-size:9px}th,td{color:black;background:white}select,input{border:0;color:black;background:white;padding:0}}
+
+.multiFilter{position:relative;min-width:0}.multiBtn{width:100%;height:100%;min-height:42px;text-align:left;display:flex;align-items:center;justify-content:space-between;gap:8px;background:#0a1422;color:#fff;border:1px solid #2a3b57;border-radius:11px;padding:10px 11px;font-size:13px;font-weight:800;cursor:pointer;box-shadow:none}.multiBtn:hover{transform:none;border-color:#38bdf8}.multiBtn .mfText{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.multiMenu{display:none;position:absolute;z-index:50;top:calc(100% + 5px);left:0;min-width:230px;max-width:320px;max-height:310px;overflow:auto;background:#0b1625;border:1px solid #385072;border-radius:12px;padding:8px;box-shadow:0 14px 30px #0009}.multiFilter.open .multiMenu{display:block}.multiItem{display:flex;align-items:center;gap:9px;padding:8px 7px;border-radius:8px;color:#e8f1ff;font-size:12px;font-weight:800;cursor:pointer}.multiItem:hover{background:#13243a}.multiItem input{width:16px;height:16px;accent-color:#38bdf8;flex:0 0 auto}.multiActions{display:flex;gap:6px;padding:3px 3px 8px;position:sticky;top:-8px;background:#0b1625}.multiActions button{padding:6px 8px;font-size:10px;box-shadow:none;flex:1}.mfCount{display:inline-flex;min-width:20px;height:20px;padding:0 6px;align-items:center;justify-content:center;border-radius:999px;background:#2563eb;color:#fff;font-size:10px}.filters{overflow:visible}
 </style>
 </head>
 <body>
@@ -108,15 +110,15 @@ tr:hover{background:#0d1929}
 
   <section class="filters">
     <input id="q" placeholder="Buscar RUT, nombre, cargo o equipo..." oninput="render()">
-    <select id="fCargo" onchange="render()"><option value="">Todos los cargos</option></select>
-    <select id="fGrupo" onchange="render()"><option value="">Todos los grupos</option></select>
-    <select id="fEquipo" onchange="render()"><option value="">Todos los equipos</option></select>
-    <select id="fUsuario" onchange="render()"><option value="">Estado usuario</option><option>APROBADO</option><option>EN PROCESO</option><option>RECHAZADO</option><option>PENDIENTE</option></select>
-    <select id="fBrecha" onchange="render()"><option value="">Estado brecha</option><option>NO APLICA</option><option>ABIERTA</option><option>EN PROCESO</option><option>CERRADA</option><option>APROBADA</option><option>PENDIENTE</option></select>
-    <select id="fSeg" onchange="render()"><option value="">Seguimiento</option><option>OK</option><option>EN PROCESO</option><option>NO OK</option><option>PENDIENTE</option></select>
-    <select id="fEscolta" onchange="render()"><option value="">Uso escolta</option><option>OK</option><option>EN PROCESO</option><option>NO OK</option><option>NO APLICA</option><option>PENDIENTE</option></select>
-    <select id="fSupresion" onchange="render()"><option value="">Sistema supresión</option><option>OK</option><option>EN PROCESO</option><option>NO OK</option><option>NO APLICA</option><option>PENDIENTE</option></select>
-    <select id="fCursos" onchange="render()"><option value="">Cursos</option><option>OK</option><option>EN PROCESO</option><option>NO OK</option><option>NO APLICA</option><option>PENDIENTE</option></select>
+    <div id="fCargo"></div>
+    <div id="fGrupo"></div>
+    <div id="fEquipo"></div>
+    <div id="fUsuario"></div>
+    <div id="fBrecha"></div>
+    <div id="fSeg"></div>
+    <div id="fEscolta"></div>
+    <div id="fSupresion"></div>
+    <div id="fCursos"></div>
   </section>
 
   <section class="layout">
@@ -197,31 +199,57 @@ function scoreRow(r){
   return Math.round(u*.40+b*.35+s*.25);
 }
 
-function buildFilters(){
-  const fill=(id,arr,label)=>{
-    const el=$(id), cur=el.value;
-    el.innerHTML=`<option value="">${label}</option>`+[...new Set(arr.filter(Boolean))].sort((a,b)=>String(a).localeCompare(String(b),"es")).map(v=>`<option>${esc(v)}</option>`).join("");
-    if([...el.options].some(o=>o.value===cur)) el.value=cur;
-  };
-  fill("fCargo",data.map(r=>r.cargo),"Todos los cargos");
-  fill("fGrupo",data.map(r=>r.grupo),"Todos los grupos");
-  fill("fEquipo",data.flatMap(r=>r.equipos),"Todos los equipos");
+const multiFilters = {};
+function makeMultiFilter(id,label,values){
+  const el=$(id); if(!el)return;
+  const prev=multiFilters[id]?.selected || new Set();
+  const vals=[...new Set((values||[]).filter(Boolean))].sort((a,b)=>String(a).localeCompare(String(b),"es"));
+  multiFilters[id]={label,values:vals,selected:new Set([...prev].filter(v=>vals.includes(v)))};
+  el.className="multiFilter";
+  el.innerHTML=`<button type="button" class="multiBtn" onclick="toggleMulti('${id}',event)"><span class="mfText"></span><span class="mfCount" style="display:none"></span><span>⌄</span></button><div class="multiMenu"><div class="multiActions"><button type="button" onclick="clearMulti('${id}',event)">TODOS</button><button type="button" onclick="selectAllMulti('${id}',event)">MARCAR TODO</button></div><div class="multiOptions">${vals.map(v=>`<label class="multiItem"><input type="checkbox" value="${esc(v)}" onchange="multiChanged('${id}',this)"><span>${esc(v)}</span></label>`).join("")}</div></div>`;
+  refreshMulti(id);
 }
+function refreshMulti(id){
+  const m=multiFilters[id], el=$(id); if(!m||!el)return;
+  el.querySelectorAll('input[type="checkbox"]').forEach(c=>c.checked=m.selected.has(c.value));
+  const txt=el.querySelector('.mfText'), count=el.querySelector('.mfCount');
+  if(!m.selected.size){txt.textContent=m.label;count.style.display='none';}
+  else if(m.selected.size===1){txt.textContent=[...m.selected][0];count.style.display='none';}
+  else{txt.textContent=m.label;count.textContent=m.selected.size;count.style.display='inline-flex';}
+}
+function toggleMulti(id,e){e.stopPropagation();document.querySelectorAll('.multiFilter.open').forEach(x=>{if(x.id!==id)x.classList.remove('open')});$(id).classList.toggle('open');}
+function multiChanged(id,cb){const m=multiFilters[id];cb.checked?m.selected.add(cb.value):m.selected.delete(cb.value);refreshMulti(id);render();}
+function clearMulti(id,e){e.stopPropagation();multiFilters[id].selected.clear();refreshMulti(id);render();}
+function selectAllMulti(id,e){e.stopPropagation();multiFilters[id].selected=new Set(multiFilters[id].values);refreshMulti(id);render();}
+function selectedMulti(id){return multiFilters[id]?.selected || new Set();}
+document.addEventListener('click',e=>{if(!e.target.closest('.multiFilter'))document.querySelectorAll('.multiFilter.open').forEach(x=>x.classList.remove('open'));});
 
+function buildFilters(){
+  makeMultiFilter("fCargo","Todos los cargos",data.map(r=>r.cargo));
+  makeMultiFilter("fGrupo","Todos los grupos",data.map(r=>r.grupo));
+  makeMultiFilter("fEquipo","Todos los equipos",data.flatMap(r=>r.equipos));
+  makeMultiFilter("fUsuario","Estado usuario",["APROBADO","EN PROCESO","RECHAZADO","PENDIENTE"]);
+  makeMultiFilter("fBrecha","Estado brecha",["NO APLICA","ABIERTA","EN PROCESO","CERRADA","APROBADA","PENDIENTE"]);
+  makeMultiFilter("fSeg","Seguimiento",["OK","EN PROCESO","NO OK","PENDIENTE"]);
+  makeMultiFilter("fEscolta","Uso escolta",["OK","EN PROCESO","NO OK","NO APLICA","PENDIENTE"]);
+  makeMultiFilter("fSupresion","Sistema supresión",["OK","EN PROCESO","NO OK","NO APLICA","PENDIENTE"]);
+  makeMultiFilter("fCursos","Cursos",["OK","EN PROCESO","NO OK","NO APLICA","PENDIENTE"]);
+}
 function esc(s){
   return String(s??"").replace(/[&<>"']/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#039;"}[m]));
 }
 
 function getFiltered(){
-  const q=norm($("q").value), cargo=$("fCargo").value, grupo=$("fGrupo").value, eq=$("fEquipo").value,
-        eu=$("fUsuario").value, br=$("fBrecha").value, sg=$("fSeg").value;
+  const q=norm($("q").value), cargo=selectedMulti("fCargo"), grupo=selectedMulti("fGrupo"), eq=selectedMulti("fEquipo"),
+        eu=selectedMulti("fUsuario"), br=selectedMulti("fBrecha"), sg=selectedMulti("fSeg"),
+        es=selectedMulti("fEscolta"), su=selectedMulti("fSupresion"), cu=selectedMulti("fCursos");
   return data.filter(r=>{
     const hay=norm([r.rut,r.nombre,r.cargo,r.grupo,r.equipos.join(" "),r.observacion].join(" "));
-    return (!q||hay.includes(q))&&(!cargo||r.cargo===cargo)&&(!grupo||r.grupo===grupo)&&
-      (!eq||r.equipos.includes(eq))&&(!eu||r.estadoUsuario===eu)&&(!br||r.brecha===br)&&(!sg||r.seguimiento===sg);
+    return (!q||hay.includes(q))&&(!cargo.size||cargo.has(r.cargo))&&(!grupo.size||grupo.has(r.grupo))&&
+      (!eq.size||r.equipos.some(x=>eq.has(x)))&&(!eu.size||eu.has(r.estadoUsuario))&&(!br.size||br.has(r.brecha))&&
+      (!sg.size||sg.has(r.seguimiento))&&(!es.size||es.has(r.escolta))&&(!su.size||su.has(r.supresion))&&(!cu.size||cu.has(r.cursos));
   });
 }
-
 function clsFor(v){
   if(["APROBADO","CERRADA","APROBADA","OK","NO APLICA"].includes(v)) return "aprobado";
   if(["EN PROCESO","ABIERTA"].includes(v)) return "proceso";
